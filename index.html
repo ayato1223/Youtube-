@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>プレイリストサイト</title>
+    <style>
+        .playlist-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+            padding: 5px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .playlist-item img {
+            width: 120px;
+            height: auto;
+            margin-right: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>プレイリストサイト</h1>
+        <div id="auth-buttons">
+            <button id="login-button">ログイン</button>
+            <button id="logout-button" style="display:none;">ログアウト</button>
+        </div>
+    </header>
+
+    <main>
+        <h2>プレイリストを作成</h2>
+        <div>
+            <input type="text" id="video-url-input" placeholder="動画のURLを貼り付け">
+            <button id="add-to-playlist-button">追加</button>
+        </div>
+        
+        <div id="video-display-area">
+            </div>
+
+        <div id="playlist-area">
+            <h3>マイプレイリスト</h3>
+            <ul id="playlist">
+                </ul>
+        </div>
+    </main>
+
+    <script>
+
+        // 既存の要素を取得
+const loginButton = document.getElementById('login-button');
+const logoutButton = document.getElementById('logout-button');
+
+// 新しく追加した要素を取得
+const videoUrlInput = document.getElementById('video-url-input');
+const addToListButton = document.getElementById('add-to-playlist-button');
+const videoDisplayArea = document.getElementById('video-display-area');
+const playlist = document.getElementById('playlist');
+
+// ページの読み込み時にログイン状態を確認する関数
+function checkLoginStatus() {
+    const isLoggedIn = localStorage.getItem('isLoggedIn');
+    if (isLoggedIn === 'true') {
+        loginButton.style.display = 'none';
+        logoutButton.style.display = 'inline';
+        videoUrlInput.parentElement.style.display = 'block';
+        videoDisplayArea.style.display = 'block';
+        playlist.parentElement.style.display = 'block';
+        loadPlaylist();
+    } else {
+        loginButton.style.display = 'inline';
+        logoutButton.style.display = 'none';
+        videoUrlInput.parentElement.style.display = 'none';
+        videoDisplayArea.style.display = 'none';
+        playlist.parentElement.style.display = 'none';
+    }
+}
+
+// ログイン/ログアウトボタンのイベントリスナー
+loginButton.addEventListener('click', () => {
+    localStorage.setItem('isLoggedIn', 'true');
+    checkLoginStatus();
+    alert('ログインしました！');
+});
+
+logoutButton.addEventListener('click', () => {
+    localStorage.removeItem('isLoggedIn');
+    checkLoginStatus();
+    alert('ログアウトしました！');
+});
+
+// 「追加」ボタンがクリックされたときの処理
+addToListButton.addEventListener('click', () => {
+    const url = videoUrlInput.value;
+    const videoId = getYouTubeId(url);
+    if (!videoId) {
+        alert('有効なYouTubeのURLを入力してください！');
+        return;
+    }
+    displayVideo(videoId);
+    addVideoToPlaylist(videoId, 'タイトルなし');
+    videoUrlInput.value = '';
+});
+
+// 動画を埋め込みプレイヤーとして表示する関数
+function displayVideo(videoId) {
+    videoDisplayArea.innerHTML = `<iframe width="560" height="315" src="https://www.youtube.com/embed/${videoId}" frameborder="0" allowfullscreen></iframe>`;
+}
+
+// YouTubeのURLから動画IDを抽出するヘルパー関数
+function getYouTubeId(url) {
+    const regex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
+    const match = url.match(regex);
+    return match ? match[1] : null;
+}
+
+// 動画情報をプレイリストに追加する関数
+function addVideoToPlaylist(videoId, title) {
+    const listItem = document.createElement('li');
+    listItem.classList.add('playlist-item');
+
+    listItem.innerHTML = `
+        <img src="https://img.youtube.com/vi/${videoId}/hqdefault.jpg" alt="${title}">
+        <p>${title}</p>
+        <button class="remove-button">削除</button>
+    `;
+    
+    // クリックイベントを追加
+    listItem.addEventListener('click', (event) => {
+        // ボタンがクリックされた場合は、動画再生をキャンセル
+        if (event.target.classList.contains('remove-button')) {
+            return;
+        }
+        displayVideo(videoId);
+    });
+
+    // 削除ボタンのクリックイベントを追加
+    listItem.querySelector('.remove-button').addEventListener('click', () => {
+        removeVideoFromPlaylist(listItem);
+    });
+
+    playlist.appendChild(listItem);
+    savePlaylist();
+}
+
+// プレイリストから動画を削除する関数
+function removeVideoFromPlaylist(itemToRemove) {
+    itemToRemove.remove(); // HTMLから項目を削除
+    savePlaylist(); // ローカルストレージを更新
+}
+
+// プレイリストをローカルストレージに保存する関数
+function savePlaylist() {
+    const playlistItems = Array.from(playlist.children).map(li => {
+        const title = li.querySelector('p').textContent;
+        const imgUrl = li.querySelector('img').src;
+        const videoId = imgUrl.split('/')[4];
+        return { videoId: videoId, title: title };
+    });
+    localStorage.setItem('playlist', JSON.stringify(playlistItems));
+}
+
+// ローカルストレージからプレイリストを読み込む関数
+function loadPlaylist() {
+    const savedPlaylist = localStorage.getItem('playlist');
+    if (savedPlaylist) {
+        const playlistItems = JSON.parse(savedPlaylist);
+        playlistItems.forEach(item => {
+            const listItem = document.createElement('li');
+            listItem.classList.add('playlist-item');
+            listItem.innerHTML = `
+                <img src="https://img.youtube.com/vi/${item.videoId}/hqdefault.jpg" alt="${item.title}">
+                <p>${item.title}</p>
+                <button class="remove-button">削除</button>
+            `;
+
+            // クリックイベントを追加
+            listItem.addEventListener('click', (event) => {
+                if (event.target.classList.contains('remove-button')) {
+                    return;
+                }
+                displayVideo(item.videoId);
+            });
+            
+            // 削除ボタンのクリックイベントを追加
+            listItem.querySelector('.remove-button').addEventListener('click', () => {
+                removeVideoFromPlaylist(listItem);
+            });
+
+            playlist.appendChild(listItem);
+        });
+    }
+}
+
+// ページが読み込まれたときに一度だけ実行
+checkLoginStatus();
+    </script>
+
+</body>
+</html>
